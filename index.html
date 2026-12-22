@@ -129,7 +129,7 @@ td{padding:4px 2px;border-bottom:1px solid var(--soft)}td:last-child{text-align:
   </aside>
 </div>
 <div class="ov" id="ov" hidden><div class="md" id="md"></div></div>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/mqtt@5.10.4/dist/mqtt.min.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -462,30 +462,26 @@ function start(){gen++;busy=false;leaveRoom();const pl=[];
 // ---------- أونلاين ----------
 let overShown=false,roomApi,R=null,myPeer=null,code=null,lob=null,myName='أنا',debtWait=[],waitingOffer=false,offerShown=false,seenCard=null,lastLob='';
 const inClaude=!!(window.claude&&window.claude.use),qRoom=(new URLSearchParams(location.search).get('room')||'').replace(/\D/g,'').slice(0,4);
-function peerRoom(){return{join:(name,host)=>new Promise((res,rej)=>{
-  const hid='bankelhaz-eg-'+name.slice(3),pr=new Peer(host?hid:undefined,Object.assign({debug:0},window.__peerCfg||{}));
-  let me=null,mine={},all={},subs=[],known=new Set(),conns=new Map(),hc=null,done=false;
-  const list=()=>Object.entries(all).map(([peer,presence])=>({peer,presence:presence||{},isMe:peer===me,sameTab:peer===me,kind:'viewer',guest:false,by:null,updatedAt:0}));
-  const fire=()=>{const arr=list(),j=arr.filter(p=>!known.has(p.peer)),left=[...known].filter(k=>!all[k]);known=new Set(arr.map(p=>p.peer));subs.forEach(f=>{try{f({peers:arr,joined:j,left,updated:arr})}catch(e){console.error(e)}})};
-  const bc=()=>{conns.forEach(c=>{if(c.open)try{c.send({t:'all',all})}catch(e){}});fire()};
-  const api={peers:list,connected:()=>true,onLost:null,
+function mqttRoom(){return{join:(name)=>new Promise((res,rej)=>{
+  const T='bankelhaz-eg/v1/'+name.slice(3)+'/p/',me='p'+Math.random().toString(36).slice(2,12);
+  const cl=mqtt.connect(window.__brokerUrl||'wss://broker.emqx.io:8084/mqtt',{clientId:'bh_'+me,clean:true,keepalive:20,reconnectPeriod:2000,connectTimeout:10000,will:{topic:T+me,payload:'',retain:true,qos:1}});
+  let mine={},all={[me]:{}},subs=[],known=new Set(),done=false,tm=null,left=false;
+  const fresh=()=>{const now=Date.now();for(const k in all)if(k!==me&&!(all[k]&&all[k]._t>now-90000))delete all[k]};
+  const list=()=>{fresh();return Object.entries(all).map(([peer,p])=>{const presence={...(p||{})};delete presence._t;return{peer,presence,isMe:peer===me,sameTab:peer===me,kind:'viewer',guest:false,by:null,updatedAt:0}})};
+  const fire=()=>{const arr=list(),j=arr.filter(p=>!known.has(p.peer)),lf=[...known].filter(k=>!all[k]);known=new Set(arr.map(p=>p.peer));subs.forEach(f=>{try{f({peers:arr,joined:j,left:lf,updated:arr})}catch(e){console.error(e)}})};
+  const pub=()=>{tm=null;if(left)return;cl.publish(T+me,JSON.stringify({...mine,_t:Date.now()}),{retain:true,qos:0})};
+  const sched=()=>{if(!tm)tm=setTimeout(pub,70)};
+  const api={peers:list,connected:()=>cl.connected,
     onPeers:f=>{subs.push(f);setTimeout(()=>{const a=list();f({peers:a,joined:a,left:[],updated:[]})},0);return()=>{subs=subs.filter(x=>x!==f)}},
-    presence:async p=>{for(const k in p){if(p[k]===null)delete mine[k];else mine[k]=p[k]}all[me]={...mine};if(host)bc();else{if(hc&&hc.open)hc.send({t:'p',p:mine});fire()}},
-    leave:async()=>{done=true;try{pr.destroy()}catch(e){}}};
-  pr.on('open',id=>{me=id;all[me]={};
-    if(host){done=true;res(api);return}
-    hc=pr.connect(hid,{reliable:true});
-    hc.on('open',()=>{if(!done){done=true;res(api)}hc.send({t:'p',p:mine})});
-    hc.on('data',m=>{if(m&&m.t=='all'&&m.all&&typeof m.all=='object'){all={...m.all,[me]:{...mine}};fire()}});
-    hc.on('close',()=>{all={[me]:{...mine}};fire();api.onLost&&api.onLost()})});
-  if(host)pr.on('connection',c=>{c.on('open',()=>{conns.set(c.peer,c);all[c.peer]=all[c.peer]||{};bc()});
-    c.on('data',m=>{if(m&&m.t=='p'&&m.p&&typeof m.p=='object'){all[c.peer]=m.p;bc()}});
-    c.on('close',()=>{conns.delete(c.peer);delete all[c.peer];bc()})});
-  pr.on('error',e=>{if(!done){done=true;try{pr.destroy()}catch(x){}rej(e)}else if(!host&&e&&e.type=='peer-unavailable'){api.onLost&&api.onLost()}});
-  pr.on('disconnected',()=>{setTimeout(()=>{try{if(pr.disconnected&&!pr.destroyed)pr.reconnect()}catch(e){}},1000)});
-  document.addEventListener('visibilitychange',()=>{try{if(!document.hidden&&pr.disconnected&&!pr.destroyed)pr.reconnect()}catch(e){}});
-  setTimeout(()=>{if(!done){done=true;try{pr.destroy()}catch(x){}rej({type:'timeout'})}},12000)})}}
-try{if(inClaude)claude.use('room').then(r=>{roomApi=r;if(setupOpen&&md.querySelector('.tabs .sel[data-m=online]'))setup('online')},()=>{roomApi=null});else roomApi=window.Peer?peerRoom():null}catch(e){roomApi=null}
+    presence:async p=>{for(const k in p){if(p[k]===null)delete mine[k];else mine[k]=p[k]}all[me]={...mine,_t:Date.now()};sched();fire()},
+    leave:async()=>{left=true;try{cl.publish(T+me,'',{retain:true,qos:1},()=>cl.end())}catch(e){}}};
+  const hb=setInterval(()=>{if(left)return clearInterval(hb);all[me]={...mine,_t:Date.now()};if(cl.connected)pub();fire()},20000);
+  cl.on('connect',()=>{cl.subscribe(T+'+',{qos:0},err=>{if(err&&!done){done=true;rej(err);return}pub();if(!done){done=true;res(api)}})});
+  cl.on('message',(topic,buf)=>{const id=topic.slice(T.length);if(!id||id===me)return;const txt=buf.toString();
+    if(!txt){delete all[id]}else{try{const o=JSON.parse(txt);if(o&&typeof o=='object'&&!Array.isArray(o))all[id]=o}catch(e){return}}fire()});
+  cl.on('error',e=>{if(!done){done=true;try{cl.end(true)}catch(x){}rej(e)}});
+  setTimeout(()=>{if(!done){done=true;try{cl.end(true)}catch(x){}rej({type:'timeout'})}},15000)})}}
+try{if(inClaude)claude.use('room').then(r=>{roomApi=r;if(setupOpen&&md.querySelector('.tabs .sel[data-m=online]'))setup('online')},()=>{roomApi=null});else roomApi=window.mqtt?mqttRoom():null}catch(e){roomApi=null}
 const roomLink=()=>location.origin+location.pathname+'?room='+code;
 const present=()=>R?R.peers().map(p=>p.peer):[];
 const runner=()=>{const pr=present();if(pr.includes(S.host))return S.host;return S.seats.filter(x=>x&&pr.includes(x)).sort()[0]||null};
@@ -497,11 +493,11 @@ function pack(){const o={...S};o.log=S.log.slice(0,8);while(bytes(JSON.stringify
 function send(){if(R&&S&&S.online)R.presence({g:pack()}).catch(()=>{})}
 function publish(){S.seq=(S.seq||0)+1;send()}
 function leaveRoom(){if(R){R.leave().catch(()=>{});R=null}lob=null;code=null}
-async function enterRoom(c,host){leaveRoom();code=c;try{R=await roomApi.join('bh-'+c,host)}catch(e){R=null;code=null;if(e&&e.type=='unavailable-id')return 'taken';const er=$('#oerr');if(er)er.textContent=host?'معرفتش أعمل الأوضة. جرّب تاني.':'ملقيتش الأوضة دي. اتأكد إن صاحبها لسه فاتحها والرقم صح.';return false}
+async function enterRoom(c,host){leaveRoom();code=c;try{R=await roomApi.join('bh-'+c,host)}catch(e){R=null;code=null;const er=$('#oerr');if(er)er.textContent='معرفتش أتوصّل بسيرفر اللعب. اتأكد من النت وجرّب تاني.';return false}
   if(!inClaude)R.onLost=()=>{if(code!==c)return;modal(`<div class="hd" style="background:var(--acc)">الاتصال اتقطع</div><div class="bd"><p class="big">الاتصال بصاحب الأوضة اتقطع. لو رجع، ادخلوا الأوضة تاني بنفس الرقم.</p><div class="row"><button data-a="mode" data-m="online">ادخل تاني</button></div></div>`)};
   R.onPeers(onRoom);return true}
 async function mkRoom(){myName=($('#onm').value.trim()||'أنا').slice(0,16);let r='taken';{const b=md.querySelector('[data-a=mkroom]');if(b){b.disabled=true;b.textContent='بيعمل الأوضة…'}}
-  for(let n=0;n<4&&r==='taken';n++)r=await enterRoom(String(1000+Math.floor(Math.random()*9000)),true);
+  r=await enterRoom(String(1000+Math.floor(Math.random()*9000)),true);
   if(r!==true){const b=md.querySelector('[data-a=mkroom]');if(b){b.disabled=false;b.textContent='اعمل أوضة جديدة'}return}lob={host:true,cfg:['me','online','ai','off'],lim:0,asg:[null,null,null,null]};
   R.presence({nm:myName,seat:0}).catch(()=>{});drawLobby()}
 let joining=false;
@@ -510,10 +506,10 @@ async function joinRoom(){if(joining)return;myName=($('#onm').value.trim()||'ل�
   if(c.length!=4){er.textContent='رقم الأوضة 4 أرقام';return}
   joining=true;if(bt){bt.disabled=true;bt.textContent='بيدخل…'}
   let ok=false;
-  for(let n=1;n<=4&&!ok;n++){if(er)er.textContent=`بيدوّر على الأوضة ${c}… (محاولة ${n} من 4)`;ok=await enterRoom(c,false)===true;if(!ok&&n<4)await sleep(2500)}
+  for(let n=1;n<=4&&!ok;n++){if(er)er.textContent=`بيتوصّل… (محاولة ${n} من 4)`;ok=await enterRoom(c,false)===true;if(!ok&&n<4)await sleep(2000)}
   joining=false;
   if(!ok){const e2=$('#oerr'),b2=md.querySelector('[data-a=joinroom]');if(b2){b2.disabled=false;b2.textContent='ادخل'}
-    if(e2)e2.textContent='ملقيتش الأوضة. اتأكد إن الرقم صح، وإن صاحب الأوضة فاتح صفحة اللعبة قدامه دلوقتي (لو قفلها أو راح الواتساب ممكن الأوضة تقع)، وجرّب تاني.';return}lob={host:false};R.presence({nm:myName}).catch(()=>{});drawLobby()}
+    if(e2)e2.textContent='معرفتش أتوصّل بسيرفر اللعب. اتأكد من النت وجرّب تاني.';return}lob={host:false};R.presence({nm:myName}).catch(()=>{});drawLobby()}
 const nmOf=pr=>String(pr&&pr.presence&&pr.presence.nm||'لاعب').slice(0,16);
 function hostLob(){if(!R)return null;const h=R.peers().find(p=>p.presence&&p.presence.lob);return h?{peer:h.peer,nm:nmOf(h),...h.presence.lob}:null}
 function assign(){const ps=R.peers(),asg=[myPeer,null,null,null];
@@ -522,7 +518,7 @@ function assign(){const ps=R.peers(),asg=[myPeer,null,null,null];
 function drawLobby(){if(!lob||!R)return;setupOpen=true;const ps=R.peers(),byPeer=pp=>ps.find(p=>p.peer===pp);
   let H,cfg,asg,lim;
   if(lob.host){assign();H={nm:myName,peer:myPeer};cfg=lob.cfg;asg=lob.asg;lim=lob.lim}
-  else{H=hostLob();if(!H)return modal(`<div class="hd" style="background:#0e5b63">أوضة ${code}</div><div class="bd"><p class="big">مستني صاحب الأوضة… اتأكد من الرقم.</p><div class="row"><button class="alt" data-a="mode" data-m="online">رجوع</button></div></div>`);cfg=H.cfg||[];asg=H.asg||[];lim=H.lim}
+  else{H=hostLob();if(!H)return modal(`<div class="hd" style="background:#0e5b63">أوضة ${code}</div><div class="bd"><p class="big">دخلت أوضة ${code}. مستني صاحب الأوضة يظهر… لو طوّل، اتأكد من الرقم وإن صاحبها فاتح صفحة اللعبة.</p><div class="row"><button class="alt" data-a="mode" data-m="online">رجوع</button></div></div>`);cfg=H.cfg||[];asg=H.asg||[];lim=H.lim}
   const DN2=['أبو سريع','الحاجة نبوية','ميدو','الأسطى عوض'];
   const rows=[0,1,2,3].map(k=>{const t=cfg[k];let who;
     if(k==0)who=`${esc(H.nm)} (صاحب الأوضة)${lob.host?' — انت':''}`;
@@ -533,7 +529,7 @@ function drawLobby(){if(!lob||!R)return;setupOpen=true;const ps=R.peers(),byPeer
     return `<div class="seat">${TOK[k](PC[k])}<div>${who}</div>${sel}</div>`}).join('');
   const ready=lob.host&&cfg.every((t,k)=>t!='online'||asg[k])&&cfg.filter(t=>t!='off').length>=2;
   const scroll=md.scrollTop;
-  modal(`<div class="hd" style="background:#0e5b63">أوضة اللعب</div><div class="bd"><p class="note" style="margin-top:0">${inClaude?'ابعت الرقم ده لصحابك يدخلوا بيه:':'ابعت اللينك أو الرقم لصحابك يدخلوا بيه:'}</p><div class="code">${code}</div>${inClaude?'':`<div class="row" style="margin:0 0 10px"><button class="gold" data-a="copylink">انسخ لينك الأوضة</button><a href="https://wa.me/?text=${encodeURIComponent('تعالى العب معايا بنك الحظ المصري: '+roomLink())}" target="_blank" rel="noopener" style="flex:1 1 120px;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#1f9d55;color:#fff;font-weight:700;text-decoration:none">ابعت على واتساب</a></div><p class="note" style="direction:ltr;text-align:center;margin:-4px 0 10px;overflow-wrap:anywhere">${esc(roomLink())}</p>${lob.host?'<p class="note" style="color:var(--acc);font-weight:700;margin:-4px 0 10px">خلّي الصفحة دي مفتوحة قدامك لحد ما صحابك يدخلوا. لو قفلتها أو سبتها كتير، الأوضة بتقع.</p>':''}`}${rows}
+  modal(`<div class="hd" style="background:#0e5b63">أوضة اللعب</div><div class="bd"><p class="note" style="margin-top:0">${inClaude?'ابعت الرقم ده لصحابك يدخلوا بيه:':'ابعت اللينك أو الرقم لصحابك يدخلوا بيه:'}</p><div class="code">${code}</div>${inClaude?'':`<div class="row" style="margin:0 0 10px"><button class="gold" data-a="copylink">انسخ لينك الأوضة</button><a href="https://wa.me/?text=${encodeURIComponent('تعالى العب معايا بنك الحظ المصري: '+roomLink())}" target="_blank" rel="noopener" style="flex:1 1 120px;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#1f9d55;color:#fff;font-weight:700;text-decoration:none">ابعت على واتساب</a></div><p class="note" style="direction:ltr;text-align:center;margin:-4px 0 10px;overflow-wrap:anywhere">${esc(roomLink())}</p>${lob.host?'<p class="note" style="color:var(--acc);font-weight:700;margin:-4px 0 10px">ارجع للصفحة دي بعد ما تبعت اللينك. لو اتقفلت، صحابك هيفضلوا مستنيين لحد ما ترجع.</p>':''}`}${rows}
   ${lob.host?`<label class="setrow">مدة اللعب <select id="olim">${[0,15,30,45,60,90].map(m=>`<option value="${m}" ${lim==m?'selected':''}>${m?m+' دقيقة':'وقت مفتوح'}</option>`).join('')}</select></label>`:`<p class="note">مدة اللعب: ${lim?esc(lim)+' دقيقة':'وقت مفتوح'}. صاحب الأوضة هو اللي هيبدأ.</p>`}
   <div class="row">${lob.host?`<button data-a="ostart" ${ready?'':'disabled'}>ابدأ اللعب</button>`:''}<button class="alt" data-a="mode" data-m="online">اخرج من الأوضة</button></div>${lob.host&&!ready?'<p class="note">زرار البداية هيشتغل لما كل كراسي الأونلاين تتملي.</p>':''}</div>`,'wide');
   md.scrollTop=scroll;if(document.activeElement&&document.activeElement.tagName=='BUTTON')document.activeElement.blur()}
