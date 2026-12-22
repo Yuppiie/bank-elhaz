@@ -482,8 +482,9 @@ function peerRoom(){return{join:(name,host)=>new Promise((res,rej)=>{
     c.on('data',m=>{if(m&&m.t=='p'&&m.p&&typeof m.p=='object'){all[c.peer]=m.p;bc()}});
     c.on('close',()=>{conns.delete(c.peer);delete all[c.peer];bc()})});
   pr.on('error',e=>{if(!done){done=true;try{pr.destroy()}catch(x){}rej(e)}else if(!host&&e&&e.type=='peer-unavailable'){api.onLost&&api.onLost()}});
-  pr.on('disconnected',()=>{try{pr.reconnect()}catch(e){}});
-  setTimeout(()=>{if(!done){done=true;try{pr.destroy()}catch(x){}rej({type:'timeout'})}},15000)})}}
+  pr.on('disconnected',()=>{setTimeout(()=>{try{if(pr.disconnected&&!pr.destroyed)pr.reconnect()}catch(e){}},1000)});
+  document.addEventListener('visibilitychange',()=>{try{if(!document.hidden&&pr.disconnected&&!pr.destroyed)pr.reconnect()}catch(e){}});
+  setTimeout(()=>{if(!done){done=true;try{pr.destroy()}catch(x){}rej({type:'timeout'})}},12000)})}}
 try{if(inClaude)claude.use('room').then(r=>{roomApi=r;if(setupOpen&&md.querySelector('.tabs .sel[data-m=online]'))setup('online')},()=>{roomApi=null});else roomApi=window.Peer?peerRoom():null}catch(e){roomApi=null}
 const roomLink=()=>location.origin+location.pathname+'?room='+code;
 const present=()=>R?R.peers().map(p=>p.peer):[];
@@ -499,13 +500,20 @@ function leaveRoom(){if(R){R.leave().catch(()=>{});R=null}lob=null;code=null}
 async function enterRoom(c,host){leaveRoom();code=c;try{R=await roomApi.join('bh-'+c,host)}catch(e){R=null;code=null;if(e&&e.type=='unavailable-id')return 'taken';const er=$('#oerr');if(er)er.textContent=host?'معرفتش أعمل الأوضة. جرّب تاني.':'ملقيتش الأوضة دي. اتأكد إن صاحبها لسه فاتحها والرقم صح.';return false}
   if(!inClaude)R.onLost=()=>{if(code!==c)return;modal(`<div class="hd" style="background:var(--acc)">الاتصال اتقطع</div><div class="bd"><p class="big">الاتصال بصاحب الأوضة اتقطع. لو رجع، ادخلوا الأوضة تاني بنفس الرقم.</p><div class="row"><button data-a="mode" data-m="online">ادخل تاني</button></div></div>`)};
   R.onPeers(onRoom);return true}
-async function mkRoom(){myName=($('#onm').value.trim()||'أنا').slice(0,16);let r='taken';
+async function mkRoom(){myName=($('#onm').value.trim()||'أنا').slice(0,16);let r='taken';{const b=md.querySelector('[data-a=mkroom]');if(b){b.disabled=true;b.textContent='بيعمل الأوضة…'}}
   for(let n=0;n<4&&r==='taken';n++)r=await enterRoom(String(1000+Math.floor(Math.random()*9000)),true);
-  if(r!==true)return;lob={host:true,cfg:['me','online','ai','off'],lim:0,asg:[null,null,null,null]};
+  if(r!==true){const b=md.querySelector('[data-a=mkroom]');if(b){b.disabled=false;b.textContent='اعمل أوضة جديدة'}return}lob={host:true,cfg:['me','online','ai','off'],lim:0,asg:[null,null,null,null]};
   R.presence({nm:myName,seat:0}).catch(()=>{});drawLobby()}
-async function joinRoom(){myName=($('#onm').value.trim()||'لاعب').slice(0,16);const c=($('#ocode').value||'').replace(/\D/g,'');
-  if(c.length!=4){$('#oerr').textContent='رقم الأوضة 4 أرقام';return}
-  if(await enterRoom(c,false)!==true)return;lob={host:false};R.presence({nm:myName}).catch(()=>{});drawLobby()}
+let joining=false;
+async function joinRoom(){if(joining)return;myName=($('#onm').value.trim()||'لاعب').slice(0,16);const c=($('#ocode').value||'').replace(/\D/g,'');
+  const er=$('#oerr'),bt=md.querySelector('[data-a=joinroom]');
+  if(c.length!=4){er.textContent='رقم الأوضة 4 أرقام';return}
+  joining=true;if(bt){bt.disabled=true;bt.textContent='بيدخل…'}
+  let ok=false;
+  for(let n=1;n<=4&&!ok;n++){if(er)er.textContent=`بيدوّر على الأوضة ${c}… (محاولة ${n} من 4)`;ok=await enterRoom(c,false)===true;if(!ok&&n<4)await sleep(2500)}
+  joining=false;
+  if(!ok){const e2=$('#oerr'),b2=md.querySelector('[data-a=joinroom]');if(b2){b2.disabled=false;b2.textContent='ادخل'}
+    if(e2)e2.textContent='ملقيتش الأوضة. اتأكد إن الرقم صح، وإن صاحب الأوضة فاتح صفحة اللعبة قدامه دلوقتي (لو قفلها أو راح الواتساب ممكن الأوضة تقع)، وجرّب تاني.';return}lob={host:false};R.presence({nm:myName}).catch(()=>{});drawLobby()}
 const nmOf=pr=>String(pr&&pr.presence&&pr.presence.nm||'لاعب').slice(0,16);
 function hostLob(){if(!R)return null;const h=R.peers().find(p=>p.presence&&p.presence.lob);return h?{peer:h.peer,nm:nmOf(h),...h.presence.lob}:null}
 function assign(){const ps=R.peers(),asg=[myPeer,null,null,null];
@@ -525,7 +533,7 @@ function drawLobby(){if(!lob||!R)return;setupOpen=true;const ps=R.peers(),byPeer
     return `<div class="seat">${TOK[k](PC[k])}<div>${who}</div>${sel}</div>`}).join('');
   const ready=lob.host&&cfg.every((t,k)=>t!='online'||asg[k])&&cfg.filter(t=>t!='off').length>=2;
   const scroll=md.scrollTop;
-  modal(`<div class="hd" style="background:#0e5b63">أوضة اللعب</div><div class="bd"><p class="note" style="margin-top:0">${inClaude?'ابعت الرقم ده لصحابك يدخلوا بيه:':'ابعت اللينك أو الرقم لصحابك يدخلوا بيه:'}</p><div class="code">${code}</div>${inClaude?'':`<div class="row" style="margin:0 0 10px"><button class="gold" data-a="copylink">انسخ لينك الأوضة</button><a href="https://wa.me/?text=${encodeURIComponent('تعالى العب معايا بنك الحظ المصري: '+roomLink())}" target="_blank" rel="noopener" style="flex:1 1 120px;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#1f9d55;color:#fff;font-weight:700;text-decoration:none">ابعت على واتساب</a></div><p class="note" style="direction:ltr;text-align:center;margin:-4px 0 10px;overflow-wrap:anywhere">${esc(roomLink())}</p>`}${rows}
+  modal(`<div class="hd" style="background:#0e5b63">أوضة اللعب</div><div class="bd"><p class="note" style="margin-top:0">${inClaude?'ابعت الرقم ده لصحابك يدخلوا بيه:':'ابعت اللينك أو الرقم لصحابك يدخلوا بيه:'}</p><div class="code">${code}</div>${inClaude?'':`<div class="row" style="margin:0 0 10px"><button class="gold" data-a="copylink">انسخ لينك الأوضة</button><a href="https://wa.me/?text=${encodeURIComponent('تعالى العب معايا بنك الحظ المصري: '+roomLink())}" target="_blank" rel="noopener" style="flex:1 1 120px;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#1f9d55;color:#fff;font-weight:700;text-decoration:none">ابعت على واتساب</a></div><p class="note" style="direction:ltr;text-align:center;margin:-4px 0 10px;overflow-wrap:anywhere">${esc(roomLink())}</p>${lob.host?'<p class="note" style="color:var(--acc);font-weight:700;margin:-4px 0 10px">خلّي الصفحة دي مفتوحة قدامك لحد ما صحابك يدخلوا. لو قفلتها أو سبتها كتير، الأوضة بتقع.</p>':''}`}${rows}
   ${lob.host?`<label class="setrow">مدة اللعب <select id="olim">${[0,15,30,45,60,90].map(m=>`<option value="${m}" ${lim==m?'selected':''}>${m?m+' دقيقة':'وقت مفتوح'}</option>`).join('')}</select></label>`:`<p class="note">مدة اللعب: ${lim?esc(lim)+' دقيقة':'وقت مفتوح'}. صاحب الأوضة هو اللي هيبدأ.</p>`}
   <div class="row">${lob.host?`<button data-a="ostart" ${ready?'':'disabled'}>ابدأ اللعب</button>`:''}<button class="alt" data-a="mode" data-m="online">اخرج من الأوضة</button></div>${lob.host&&!ready?'<p class="note">زرار البداية هيشتغل لما كل كراسي الأونلاين تتملي.</p>':''}</div>`,'wide');
   md.scrollTop=scroll;if(document.activeElement&&document.activeElement.tagName=='BUTTON')document.activeElement.blur()}
