@@ -451,7 +451,7 @@ const DEF=[['أنا',0,1],['أبو سريع',1,1],['الحاجة نبوية',1,1
 let setupOpen=false;
 function setup(mode){const sv=loadSaved();setupOpen=true;
   const tabs=`<div class="tabs"><button class="alt ${mode!='online'?'sel':''}" data-a="mode" data-m="local">على نفس الجهاز</button><button class="alt ${mode=='online'?'sel':''}" data-a="mode" data-m="online">أونلاين مع صحابك</button></div>`;
-  if(mode=='online')return modal(`<div class="hd" style="background:#0e5b63">العب أونلاين</div><div class="bd">${tabs}${roomApi===null?`<p class="big">${inClaude?'الأونلاين مش شغال من هنا. لازم تفتح اللعبة من claude.ai وانت عامل تسجيل دخول.':'الأونلاين مش شغال دلوقتي. اتأكد من النت وحمّل الصفحة تاني.'}</p>`:roomApi===undefined?'<p class="big">بيتوصل…</p>':`<label class="setrow">اسمك <input id="onm" maxlength="16" value="${esc(myName)}" style="min-height:44px;font-size:16px;border-radius:8px;border:1px solid var(--line);background:var(--tile);color:var(--ink);padding:0 8px;flex:1"></label><div class="row"><button data-a="mkroom">اعمل أوضة جديدة</button></div><p class="note">أو ادخل أوضة صاحبك برقمها:</p><div class="row"><input id="ocode" inputmode="numeric" maxlength="4" placeholder="رقم الأوضة" value="${esc(qRoom)}" style="min-height:44px;font-size:20px;border-radius:8px;border:1px solid var(--line);background:var(--tile);color:var(--ink);padding:0 8px;flex:1;text-align:center;direction:ltr"><button class="gold" data-a="joinroom">ادخل</button></div><p class="note" id="oerr">${inClaude?'صحابك لازم يكونوا عاملين تسجيل دخول على Claude، وانت تكون عامل لهم دعوة على اللعبة من زرار Share.':'بعد ما تعمل الأوضة هيطلعلك لينك تبعته لصحابك ويدخلوا منه على طول.'}</p>`}${S?'<div class="row"><button class="alt" data-a="ok">رجوع</button></div>':''}</div>`);
+  if(mode=='online')return modal(`<div class="hd" style="background:#0e5b63">العب أونلاين</div><div class="bd">${tabs}${roomApi===null?`<p class="big">${inClaude?'الأونلاين مش شغال من هنا. لازم تفتح اللعبة من claude.ai وانت عامل تسجيل دخول.':'الأونلاين مش شغال دلوقتي. اتأكد من النت وحمّل الصفحة تاني.'}</p>`:roomApi===undefined?'<p class="big">بيتوصل…</p>':`<label class="setrow">اسمك <input id="onm" maxlength="16" value="${esc(myName)}" style="min-height:44px;font-size:16px;border-radius:8px;border:1px solid var(--line);background:var(--tile);color:var(--ink);padding:0 8px;flex:1"></label><div class="row"><button data-a="mkroom">اعمل أوضة جديدة</button></div><p class="note">أو ادخل أوضة صاحبك برقمها:</p><div class="row"><input id="ocode" inputmode="numeric" maxlength="4" placeholder="رقم الأوضة" value="${esc(qRoom)}" style="min-height:44px;font-size:20px;border-radius:8px;border:1px solid var(--line);background:var(--tile);color:var(--ink);padding:0 8px;flex:1;text-align:center;direction:ltr"><button class="gold" data-a="joinroom">ادخل</button></div><p class="note" style="opacity:.5">نسخة 6</p><p class="note" id="oerr">${inClaude?'صحابك لازم يكونوا عاملين تسجيل دخول على Claude، وانت تكون عامل لهم دعوة على اللعبة من زرار Share.':'بعد ما تعمل الأوضة هيطلعلك لينك تبعته لصحابك ويدخلوا منه على طول.'}</p>`}${S?'<div class="row"><button class="alt" data-a="ok">رجوع</button></div>':''}</div>`);
   modal(`<div class="hd" style="background:#0e5b63">مين هيلعب؟</div><div class="bd">${tabs}${DEF.map((d,k)=>`<div class="prow"><input type="checkbox" id="on${k}" ${d[2]?'checked':''} ${k<2?'disabled checked':''} aria-label="لاعب ${k+1}">${''}<input id="nm${k}" value="${d[0]}" maxlength="16" aria-label="الاسم"><select id="ai${k}" aria-label="نوع اللاعب"><option value="0" ${!d[1]?'selected':''}>بني آدم</option><option value="1" ${d[1]?'selected':''}>كمبيوتر</option></select></div>`).join('')}<label class="setrow">مدة اللعب <select id="lim"><option value="0">وقت مفتوح لحد ما حد يكسب</option>${[15,30,45,60,90].map(m=>`<option value="${m}">${m} دقيقة</option>`).join('')}</select></label><p class="note">لو حددت وقت: لما يخلص، اللي معاه أكبر ثروة (فلوس + أراضي + بيوت) يكسب. كل لاعب بيبدأ بـ 1500 جنيه. القطع: ${TN.join('، ')}. اللي يفلس يخرج، وآخر واحد يفضل هو الكسبان.</p><div class="row"><button data-a="start">يلا نلعب</button>${sv?'<button class="gold" data-a="resume">كمّل اللعبة اللي فاتت</button>':''}${S?'<button class="alt" data-a="ok">رجوع</button>':''}</div></div>`)}
 function start(){gen++;busy=false;leaveRoom();const pl=[];
   DEF.forEach((d,k)=>{if(k<2||$('#on'+k).checked)pl.push({name:($('#nm'+k).value.trim()||'لاعب '+(k+1)),ai:$('#ai'+k).value=='1',tok:k,color:PC[k],cash:1500,pos:0,jail:0,free:0,out:false})});
@@ -462,25 +462,32 @@ function start(){gen++;busy=false;leaveRoom();const pl=[];
 // ---------- أونلاين ----------
 let overShown=false,roomApi,R=null,myPeer=null,code=null,lob=null,myName='أنا',debtWait=[],waitingOffer=false,offerShown=false,seenCard=null,lastLob='';
 const inClaude=!!(window.claude&&window.claude.use),qRoom=(new URLSearchParams(location.search).get('room')||'').replace(/\D/g,'').slice(0,4);
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt'];
 function mqttRoom(){return{join:(name)=>new Promise((res,rej)=>{
   const T='bankelhaz-eg/v1/'+name.slice(3)+'/p/',me='p'+Math.random().toString(36).slice(2,12);
-  const cl=mqtt.connect(window.__brokerUrl||'wss://broker.emqx.io:8084/mqtt',{clientId:'bh_'+me,clean:true,keepalive:20,reconnectPeriod:2000,connectTimeout:10000,will:{topic:T+me,payload:'',retain:true,qos:1}});
+  const urls=window.__brokerUrl?[window.__brokerUrl]:BROKERS;
   let mine={},all={[me]:{}},subs=[],known=new Set(),done=false,tm=null,left=false;
   const fresh=()=>{const now=Date.now();for(const k in all)if(k!==me&&!(all[k]&&all[k]._t>now-90000))delete all[k]};
   const list=()=>{fresh();return Object.entries(all).map(([peer,p])=>{const presence={...(p||{})};delete presence._t;return{peer,presence,isMe:peer===me,sameTab:peer===me,kind:'viewer',guest:false,by:null,updatedAt:0}})};
   const fire=()=>{const arr=list(),j=arr.filter(p=>!known.has(p.peer)),lf=[...known].filter(k=>!all[k]);known=new Set(arr.map(p=>p.peer));subs.forEach(f=>{try{f({peers:arr,joined:j,left:lf,updated:arr})}catch(e){console.error(e)}})};
-  const pub=()=>{tm=null;if(left)return;cl.publish(T+me,JSON.stringify({...mine,_t:Date.now()}),{retain:true,qos:0})};
+  let cls=[];
+  const live=()=>cls.filter(c=>c.connected).length;
+  const status=()=>{const e=document.getElementById('netst');if(e)e.textContent=`متوصل بـ ${live()} من ${cls.length} سيرفرات`};
+  const pubOne=c=>{if(c.connected)c.publish(T+me,JSON.stringify({...mine,_t:Date.now()}),{retain:true,qos:0})};
+  const pub=()=>{tm=null;if(!left)cls.forEach(pubOne)};
   const sched=()=>{if(!tm)tm=setTimeout(pub,70)};
-  const api={peers:list,connected:()=>cl.connected,
+  cls=urls.map(u=>{let c;try{c=mqtt.connect(u,{clientId:'bh_'+me+'_'+Math.random().toString(36).slice(2,6),clean:true,keepalive:20,reconnectPeriod:3000,connectTimeout:10000,will:{topic:T+me,payload:'',retain:true,qos:1}})}catch(e){return null}
+    c.on('connect',()=>{c.subscribe(T+'+',{qos:0},err=>{if(err)return;pubOne(c);if(!done){done=true;res(api)}status()})});
+    c.on('close',status);
+    c.on('message',(topic,buf)=>{const id=topic.slice(T.length);if(!id||id===me)return;const txt=buf.toString();
+      if(!txt){delete all[id]}else{try{const o=JSON.parse(txt);if(!o||typeof o!='object'||Array.isArray(o))return;if(all[id]&&(all[id]._t||0)>(o._t||0))return;all[id]=o}catch(e){return}}fire()});
+    c.on('error',()=>{});return c}).filter(Boolean);
+  const api={peers:list,connected:()=>live()>0,live,total:cls.length,
     onPeers:f=>{subs.push(f);setTimeout(()=>{const a=list();f({peers:a,joined:a,left:[],updated:[]})},0);return()=>{subs=subs.filter(x=>x!==f)}},
     presence:async p=>{for(const k in p){if(p[k]===null)delete mine[k];else mine[k]=p[k]}all[me]={...mine,_t:Date.now()};sched();fire()},
-    leave:async()=>{left=true;try{cl.publish(T+me,'',{retain:true,qos:1},()=>cl.end())}catch(e){}}};
-  const hb=setInterval(()=>{if(left)return clearInterval(hb);all[me]={...mine,_t:Date.now()};if(cl.connected)pub();fire()},20000);
-  cl.on('connect',()=>{cl.subscribe(T+'+',{qos:0},err=>{if(err&&!done){done=true;rej(err);return}pub();if(!done){done=true;res(api)}})});
-  cl.on('message',(topic,buf)=>{const id=topic.slice(T.length);if(!id||id===me)return;const txt=buf.toString();
-    if(!txt){delete all[id]}else{try{const o=JSON.parse(txt);if(o&&typeof o=='object'&&!Array.isArray(o))all[id]=o}catch(e){return}}fire()});
-  cl.on('error',e=>{if(!done){done=true;try{cl.end(true)}catch(x){}rej(e)}});
-  setTimeout(()=>{if(!done){done=true;try{cl.end(true)}catch(x){}rej({type:'timeout'})}},15000)})}}
+    leave:async()=>{left=true;cls.forEach(c=>{try{c.publish(T+me,'',{retain:true,qos:1},()=>c.end())}catch(e){}})}};
+  const hb=setInterval(()=>{if(left)return clearInterval(hb);all[me]={...mine,_t:Date.now()};pub();fire();status()},20000);
+  setTimeout(()=>{if(!done){done=true;left=true;cls.forEach(c=>{try{c.end(true)}catch(x){}});rej({type:'timeout'})}},15000)})}}
 try{if(inClaude)claude.use('room').then(r=>{roomApi=r;if(setupOpen&&md.querySelector('.tabs .sel[data-m=online]'))setup('online')},()=>{roomApi=null});else roomApi=window.mqtt?mqttRoom():null}catch(e){roomApi=null}
 const roomLink=()=>location.origin+location.pathname+'?room='+code;
 const present=()=>R?R.peers().map(p=>p.peer):[];
@@ -518,7 +525,7 @@ function assign(){const ps=R.peers(),asg=[myPeer,null,null,null];
 function drawLobby(){if(!lob||!R)return;setupOpen=true;const ps=R.peers(),byPeer=pp=>ps.find(p=>p.peer===pp);
   let H,cfg,asg,lim;
   if(lob.host){assign();H={nm:myName,peer:myPeer};cfg=lob.cfg;asg=lob.asg;lim=lob.lim}
-  else{H=hostLob();if(!H)return modal(`<div class="hd" style="background:#0e5b63">أوضة ${code}</div><div class="bd"><p class="big">دخلت أوضة ${code}. مستني صاحب الأوضة يظهر… لو طوّل، اتأكد من الرقم وإن صاحبها فاتح صفحة اللعبة.</p><div class="row"><button class="alt" data-a="mode" data-m="online">رجوع</button></div></div>`);cfg=H.cfg||[];asg=H.asg||[];lim=H.lim}
+  else{H=hostLob();if(!H)return modal(`<div class="hd" style="background:#0e5b63">أوضة ${code}</div><div class="bd">${inClaude?'':`<p class="note" id="netst" style="text-align:center">متوصل بـ ${R&&R.live?R.live():0} من ${R&&R.total||0} سيرفرات</p>`}<p class="big">دخلت أوضة ${code}. مستني صاحب الأوضة يظهر… لو طوّل، اتأكد من الرقم وإن صاحبها فاتح صفحة اللعبة.</p><div class="row"><button class="alt" data-a="mode" data-m="online">رجوع</button></div></div>`);cfg=H.cfg||[];asg=H.asg||[];lim=H.lim}
   const DN2=['أبو سريع','الحاجة نبوية','ميدو','الأسطى عوض'];
   const rows=[0,1,2,3].map(k=>{const t=cfg[k];let who;
     if(k==0)who=`${esc(H.nm)} (صاحب الأوضة)${lob.host?' — انت':''}`;
@@ -529,7 +536,7 @@ function drawLobby(){if(!lob||!R)return;setupOpen=true;const ps=R.peers(),byPeer
     return `<div class="seat">${TOK[k](PC[k])}<div>${who}</div>${sel}</div>`}).join('');
   const ready=lob.host&&cfg.every((t,k)=>t!='online'||asg[k])&&cfg.filter(t=>t!='off').length>=2;
   const scroll=md.scrollTop;
-  modal(`<div class="hd" style="background:#0e5b63">أوضة اللعب</div><div class="bd"><p class="note" style="margin-top:0">${inClaude?'ابعت الرقم ده لصحابك يدخلوا بيه:':'ابعت اللينك أو الرقم لصحابك يدخلوا بيه:'}</p><div class="code">${code}</div>${inClaude?'':`<div class="row" style="margin:0 0 10px"><button class="gold" data-a="copylink">انسخ لينك الأوضة</button><a href="https://wa.me/?text=${encodeURIComponent('تعالى العب معايا بنك الحظ المصري: '+roomLink())}" target="_blank" rel="noopener" style="flex:1 1 120px;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#1f9d55;color:#fff;font-weight:700;text-decoration:none">ابعت على واتساب</a></div><p class="note" style="direction:ltr;text-align:center;margin:-4px 0 10px;overflow-wrap:anywhere">${esc(roomLink())}</p>${lob.host?'<p class="note" style="color:var(--acc);font-weight:700;margin:-4px 0 10px">ارجع للصفحة دي بعد ما تبعت اللينك. لو اتقفلت، صحابك هيفضلوا مستنيين لحد ما ترجع.</p>':''}`}${rows}
+  modal(`<div class="hd" style="background:#0e5b63">أوضة اللعب</div><div class="bd"><p class="note" style="margin-top:0">${inClaude?'ابعت الرقم ده لصحابك يدخلوا بيه:':'ابعت اللينك أو الرقم لصحابك يدخلوا بيه:'}</p><div class="code">${code}</div>${inClaude?'':`<p class="note" id="netst" style="text-align:center;margin:-4px 0 8px">متوصل بـ ${R&&R.live?R.live():0} من ${R&&R.total||0} سيرفرات</p>`}${inClaude?'':`<div class="row" style="margin:0 0 10px"><button class="gold" data-a="copylink">انسخ لينك الأوضة</button><a href="https://wa.me/?text=${encodeURIComponent('تعالى العب معايا بنك الحظ المصري: '+roomLink())}" target="_blank" rel="noopener" style="flex:1 1 120px;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#1f9d55;color:#fff;font-weight:700;text-decoration:none">ابعت على واتساب</a></div><p class="note" style="direction:ltr;text-align:center;margin:-4px 0 10px;overflow-wrap:anywhere">${esc(roomLink())}</p>${lob.host?'<p class="note" style="color:var(--acc);font-weight:700;margin:-4px 0 10px">ارجع للصفحة دي بعد ما تبعت اللينك. لو اتقفلت، صحابك هيفضلوا مستنيين لحد ما ترجع.</p>':''}`}${rows}
   ${lob.host?`<label class="setrow">مدة اللعب <select id="olim">${[0,15,30,45,60,90].map(m=>`<option value="${m}" ${lim==m?'selected':''}>${m?m+' دقيقة':'وقت مفتوح'}</option>`).join('')}</select></label>`:`<p class="note">مدة اللعب: ${lim?esc(lim)+' دقيقة':'وقت مفتوح'}. صاحب الأوضة هو اللي هيبدأ.</p>`}
   <div class="row">${lob.host?`<button data-a="ostart" ${ready?'':'disabled'}>ابدأ اللعب</button>`:''}<button class="alt" data-a="mode" data-m="online">اخرج من الأوضة</button></div>${lob.host&&!ready?'<p class="note">زرار البداية هيشتغل لما كل كراسي الأونلاين تتملي.</p>':''}</div>`,'wide');
   md.scrollTop=scroll;if(document.activeElement&&document.activeElement.tagName=='BUTTON')document.activeElement.blur()}
